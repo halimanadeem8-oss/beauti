@@ -1,0 +1,324 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lotus in the Stars 🌸</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #12001c; }
+canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="flower"></canvas>
+<script>
+const canvas = document.getElementById("flower");
+const ctx = canvas.getContext("2d");
+const W = 800, H = 480;
+let scale, ox, oy;
+
+function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = innerWidth * dpr;
+    canvas.height = innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scale = Math.min(innerWidth / W, innerHeight / H);
+    ox = innerWidth / 2;
+    oy = innerHeight / 2;
+}
+resize();
+window.addEventListener("resize", resize);
+
+// RANDOM GENERATOR
+let seed = 7;
+function random() {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+}
+function randint(a, b) { return Math.floor(random() * (b - a + 1)) + a; }
+function uniform(a, b) { return a + random() * (b - a); }
+
+// ORIGINAL 70 STARS + 24 ADDITIONAL TWINKLING STARS
+const stars = [];
+for (let i = 0; i < 70; i++) {
+    stars.push({
+        x: randint(-390, 390), y: randint(-230, 230), size: randint(2, 4),
+        phase: Math.random() * Math.PI * 2, speed: 0.7 + Math.random() * 1.1
+    });
+}
+for (let i = 0; i < 24; i++) {
+    stars.push({
+        x: Math.random() * 780 - 390, y: Math.random() * 460 - 230,
+        size: 2 + Math.random() * 2,
+        phase: Math.random() * Math.PI * 2, speed: 0.6 + Math.random() * 1.2
+    });
+}
+
+// TURTLE ARC MOVEMENT
+function arc(state, radius, extent, steps = 80) {
+    const direction = radius < 0 ? -1 : 1;
+    const distance = Math.abs(radius) * Math.abs(extent * Math.PI / 180) / steps;
+    const turn = direction * extent / steps;
+    const points = [{ x: state.x, y: state.y }];
+    for (let i = 0; i < steps; i++) {
+        const middle = (state.heading + turn / 2) * Math.PI / 180;
+        state.x += distance * Math.cos(middle);
+        state.y += distance * Math.sin(middle);
+        state.heading += turn;
+        points.push({ x: state.x, y: state.y });
+    }
+    return points;
+}
+
+// TASKS
+const tasks = [];
+function addTask(points, edge, fill, width, duration) {
+    tasks.push({ points, edge, fill, width, duration });
+}
+
+// ORIGINAL STEM
+const stemState = { x: 0, y: 60, heading: -72 };
+addTask(arc(stemState, -420, 34, 150), "#2e9e5b", null, 7, 1600);
+
+// ORIGINAL LEAVES
+function makeLeaf(x, y, angle) {
+    const state = { x, y, heading: angle };
+    const points = [{ x, y }];
+    points.push(...arc(state, 95, 60, 70).slice(1));
+    state.heading += 120;
+    points.push(...arc(state, 95, 60, 70).slice(1));
+    return points;
+}
+addTask(makeLeaf(12, -40, 15), "#7fe0a3", "#1f8a4c", 2, 850);
+addTask(makeLeaf(13, -110, 165), "#7fe0a3", "#1f8a4c", 2, 850);
+
+// ORIGINAL PETAL GEOMETRY
+function makePetal(size, heading) {
+    const state = { x: 0, y: 0, heading };
+    const points = [{ x: 0, y: 0 }];
+    points.push(...arc(state, size, 80, 65).slice(1));
+    state.heading += 100;
+    points.push(...arc(state, size, 80, 65).slice(1));
+    state.heading += 100;
+    return points.map(p => ({ x: p.x, y: p.y + 60 }));
+}
+
+// ORIGINAL PETAL RINGS AND SPEED
+const rings = [
+    [8, 120, "#ff6fa8", "#7d0a45"],
+    [8, 102, "#ff7fb4", "#a8125c"],
+    [7, 84, "#ff9cc6", "#d81b78"],
+    [6, 66, "#ffb3d3", "#f2559a"],
+    [5, 50, "#ffd0e4", "#ff8cc0"],
+    [4, 34, "#fff0f6", "#ffc2dc"]
+];
+for (const [count, size, edge, fill] of rings) {
+    const shift = randint(0, 40);
+    for (let i = 0; i < count; i++) {
+        const angle = shift + i * 360 / count + uniform(-4, 4);
+        const actualSize = size * uniform(0.94, 1.04);
+        addTask(makePetal(actualSize, angle), edge, fill, 2, 160);   
+    }
+}
+
+// FLOWER CENTRE
+function drawCenter() {
+    ctx.save();
+    ctx.translate(0, 60);
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffd54a";
+    ctx.fill();
+    for (let i = 0; i < 14; i++) {
+        const a = i * 360 / 14 * Math.PI / 180;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 20, Math.sin(a) * 20, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff9f1";
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+// TWINKLING BACKGROUND STARS
+function drawStars(time = 0) {
+    stars.forEach((star, index) => {
+        const twinkle = 0.55 + 0.45 * Math.sin(time * 0.002 * star.speed + star.phase);
+        const radius = star.size / 2 * (0.8 + twinkle * 0.35);
+        ctx.save();
+        ctx.globalAlpha = 0.35 + twinkle * 0.65;
+        ctx.shadowColor = "#ffffff";
+        ctx.shadowBlur = 3 + twinkle * 9;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+
+        if (index % 4 === 0 && twinkle > 0.83) {
+            ctx.shadowBlur = 12;
+            ctx.globalAlpha = (twinkle - 0.83) * 5;
+            ctx.strokeStyle = "#fff9ff";
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(star.x - 5, star.y);
+            ctx.lineTo(star.x + 5, star.y);
+            ctx.moveTo(star.x, star.y - 5);
+            ctx.lineTo(star.x, star.y + 5);
+            ctx.stroke();
+        }
+        ctx.restore();
+    });
+}
+
+// OPENING MESSAGE
+const INTRO_DURATION = 2800;
+function drawIntroText(elapsed) {
+    const fadeIn = Math.min(1, elapsed / 700);
+    const fadeOut = Math.min(1, (INTRO_DURATION - elapsed) / 700);
+    const opacity = Math.max(0, Math.min(fadeIn, fadeOut));
+
+    ctx.save();
+    ctx.scale(1, -1);
+    ctx.globalAlpha = opacity;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "25px Georgia, serif";
+    ctx.fillStyle = "#fff2fb";
+    ctx.shadowColor = "#ffb6df";
+    ctx.shadowBlur = 18;
+    ctx.fillText("Even in the darkest sky,", 0, -19);
+    ctx.fillText("beauty finds a way to bloom.", 0, 19);
+    ctx.restore();
+}
+
+// DRAW COMPLETED PATH
+function drawCompleted(task) {
+    const points = task.points;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+    if (task.fill) {
+        ctx.closePath();
+        ctx.fillStyle = task.fill;
+        ctx.fill();
+    }
+    ctx.strokeStyle = task.edge;
+    ctx.lineWidth = task.width;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+}
+
+// DRAW PARTIAL PATH
+function drawPartial(task, progress) {
+    const points = task.points;
+    const exact = progress * (points.length - 1);
+    const index = Math.min(Math.floor(exact), points.length - 2);
+    const fraction = exact - index;
+    const current = points[index], next = points[index + 1];
+    const x = current.x + (next.x - current.x) * fraction;
+    const y = current.y + (next.y - current.y) * fraction;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i <= index; i++) ctx.lineTo(points[i].x, points[i].y);
+    ctx.lineTo(x, y);
+    ctx.strokeStyle = task.edge;
+    ctx.lineWidth = task.width;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    return { x, y, angle: Math.atan2(next.y - current.y, next.x - current.x) };
+}
+
+// VISIBLE DRAWING CURSOR
+function drawCursor(x, y, angle) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-6, 5);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-6, -5);
+    ctx.closePath();
+    ctx.fillStyle = "white";
+    ctx.fill();
+    ctx.strokeStyle = "#ff9cc6";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+}
+
+// SMOOTH EASING
+function ease(t) {
+    t = Math.max(0, Math.min(1, t));
+    return t * t * (3 - 2 * t);
+}
+
+// BUILD TIMELINE
+const GAP = 80;
+let timeline = 0;
+tasks.forEach(task => {
+    task.start = timeline;
+    timeline += task.duration + GAP;
+});
+const totalDuration = timeline;
+
+// ANIMATION
+let startTime = null;
+function animate(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = timestamp - startTime;
+    const flowerElapsed = elapsed - INTRO_DURATION;
+
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(scale, -scale);
+    drawStars(elapsed);
+
+    if (flowerElapsed < 0) {
+        drawIntroText(elapsed);
+        ctx.restore();
+        requestAnimationFrame(animate);
+        return;
+    }
+
+    let cursor = null;
+    for (const task of tasks) {
+        const localTime = flowerElapsed - task.start;
+        if (localTime < 0) break;
+        if (localTime >= task.duration) {
+            drawCompleted(task);
+        } else {
+            const progress = ease(localTime / task.duration);
+            cursor = drawPartial(task, progress);
+            break;
+        }
+    }
+    if (flowerElapsed >= totalDuration) drawCenter();
+    if (cursor && flowerElapsed < totalDuration) drawCursor(cursor.x, cursor.y, cursor.angle);
+    ctx.restore();
+
+    if (flowerElapsed < totalDuration + 500) requestAnimationFrame(animate);
+    else drawFinal();
+}
+
+// FINAL COMPLETED FLOWER WITH CONTINUOUS TWINKLING
+function drawFinal() {
+    function finalFrame(timestamp) {
+        ctx.clearRect(0, 0, innerWidth, innerHeight);
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.scale(scale, -scale);
+        drawStars(timestamp);
+        tasks.forEach(drawCompleted);
+        drawCenter();
+        ctx.restore();
+        requestAnimationFrame(finalFrame);
+    }
+    requestAnimationFrame(finalFrame);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
